@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useAuth } from '@clerk/clerk-react';
 import toast from 'react-hot-toast';
 import MarketStatus from '../components/dashboard/MarketStatus'; 
 import './PortfolioPage.css'; 
@@ -59,20 +60,30 @@ const PortfolioRow = ({ stock, onSell }) => {
 
 // --- MAIN PAGE ---
 const PortfolioPage = () => {
+  const API_BASE = import.meta.env.VITE_API_URL || 'https://tradex-ts78.onrender.com';
+  const { getToken } = useAuth();
   const [portfolio, setPortfolio] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totals, setTotals] = useState({ invested: 0, current: 0, profit: 0 }); 
   const [balance, setBalance] = useState(0);
-  const userInfo = JSON.parse(localStorage.getItem('userInfo'));
+
+  const getAuthConfig = async () => {
+    const token = await getToken();
+
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    return { headers: { Authorization: `Bearer ${token}` } };
+  };
 
   // 1. Fetch & Calculate Logic
   const fetchPortfolioData = async () => {
-    if (!userInfo) return;
     try {
-      const config = { headers: { Authorization: `Bearer ${userInfo.token}` } };
+      const config = await getAuthConfig();
       
-      const { data } = await axios.get('https://tradex-ts78.onrender.com/api/trade/portfolio', config);
-      const userRes = await axios.get('https://tradex-ts78.onrender.com/api/users/profile', config);
+      const { data } = await axios.get(`${API_BASE}/api/trade/portfolio`, config);
+      const userRes = await axios.get(`${API_BASE}/api/users/profile`, config);
       setBalance(userRes.data.walletBalance);
 
       let totalInvested = 0;
@@ -80,7 +91,7 @@ const PortfolioPage = () => {
 
       const enrichedData = await Promise.all(data.map(async (item) => {
           try {
-              const res = await axios.get(`https://tradex-ts78.onrender.com/api/stocks/${item.stockSymbol}`, config);
+              const res = await axios.get(`${API_BASE}/api/stocks/${item.stockSymbol}`, config);
               const currentPrice = res.data.price;
               
               const currentValue = currentPrice * item.quantity;
@@ -119,18 +130,17 @@ const PortfolioPage = () => {
   // 2. Handle Sell Logic
   const handleSell = async (symbol, quantityToSell) => {
     try {
-      const token = JSON.parse(localStorage.getItem('userInfo')).token;
-      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const config = await getAuthConfig();
 
       let currentPrice = 150; 
       try {
-          const priceRes = await axios.get(`https://tradex-ts78.onrender.com/api/stocks/${symbol}`, config);
+          const priceRes = await axios.get(`${API_BASE}/api/stocks/${symbol}`, config);
           currentPrice = priceRes.data.price;
       } catch (err) {
           console.log("Using stored price for sell");
       }
 
-      await axios.post('https://tradex-ts78.onrender.com/api/trade/sell', {
+      await axios.post(`${API_BASE}/api/trade/sell`, {
         stockSymbol: symbol,
         quantity: parseInt(quantityToSell),
         price: currentPrice

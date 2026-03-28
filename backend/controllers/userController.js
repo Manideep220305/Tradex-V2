@@ -1,145 +1,222 @@
-const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
 const asyncHandler = require('express-async-handler');
-const User = require('../models/user'); // Ensure this path matches your file structure (User.js vs user.js)
-
-// Generate JWT
-const generateToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
-};
-
-// @desc    Register new user
-// @route   POST /api/users/register
-const registerUser = asyncHandler(async (req, res) => {
-    const { name, email, password } = req.body;
-
-    if (!name || !email || !password) {
-        res.status(400);
-        throw new Error('Please add all fields');
-    }
-
-    // Check if user exists
-    const userExists = await User.findOne({ email });
-
-    if (userExists) {
-        res.status(400);
-        throw new Error('User already exists');
-    }
-
-    // ✅ FIXED: Removed manual hashing here.
-    // The User model's pre('save') hook handles the hashing automatically.
-    const user = await User.create({
-        name,
-        email,
-        password, // <--- Send plain password here
-    });
-
-    if (user) {
-        res.status(201).json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            walletBalance: user.walletBalance,
-            isPro: user.isPro,
-            token: generateToken(user._id),
-        });
-    } else {
-        res.status(400);
-        throw new Error('Invalid user data');
-    }
-});
-
-// @desc    Authenticate a user
-// @route   POST /api/users/login
-const authUser = asyncHandler(async (req, res) => {
-    const { email, password } = req.body;
-
-    const user = await User.findOne({ email });
-
-    // The matchPassword method is defined in your User model
-    if (user && (await user.matchPassword(password))) {
-        res.json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            walletBalance: user.walletBalance,
-            isPro: user.isPro, // Return Pro status on login
-            token: generateToken(user._id),
-        });
-    } else {
-        res.status(401);
-        throw new Error('Invalid credentials');
-    }
-});
+const { getAuth } = require('@clerk/express');
+const { pool } = require('../config/postgres');
+const { ensurePostgresUserId } = require('../services/userLinkService');
 
 // @desc    Get user data
 // @route   GET /api/users/profile
 const getUserProfile = asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user._id);
+    const client = await pool.connect();
+    try {
+        const userId = await ensurePostgresUserId(client, req);
+        if (!userId) {
+            res.status(400);
+            throw new Error('User is not linked in Postgres');
+        }
 
-    if (user) {
+        const result = await client.query(
+            `SELECT clerk_user_id, email, name, wallet_balance, is_pro, watchlist
+             FROM users
+             WHERE clerk_user_id = $1
+             LIMIT 1`,
+            [userId]
+        );
+
+        if (result.rowCount === 0) {
+            res.status(404);
+            throw new Error('User not found');
+        }
+
+        const row = result.rows[0];
         res.json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            walletBalance: user.walletBalance,
-            watchlist: user.watchlist,
-            isPro: user.isPro // Include this so frontend knows if user is Pro
+            _id: row.clerk_user_id,
+            name: row.name,
+            email: row.email,
+            walletBalance: Number(row.wallet_balance),
+            watchlist: Array.isArray(row.watchlist) ? row.watchlist : [],
+            isPro: row.is_pro,
         });
-    } else {
-        res.status(404);
-        throw new Error('User not found');
+    } finally {
+        client.release();
     }
 });
+
+const normalizeWatchlistEntry = (symbol, name) => {
+    const normalizedSymbol = (symbol || '').trim().toUpperCase();
+    if (!normalizedSymbol) {
+        throw new Error('Stock symbol is required');
+    }
+
+    return {
+        symbol: normalizedSymbol,
+        name: (name || normalizedSymbol).trim() || normalizedSymbol,
+    };
+};
 
 // @desc    Add stock to watchlist
 // @route   POST /api/users/watchlist
 const addStockToWatchlist = asyncHandler(async (req, res) => {
-    const { symbol, name } = req.body;
-    const user = await User.findById(req.user._id);
+    const client = await pool.connect();
+    let transactionStarted = false;
+    try {
+        const userId = await ensurePostgresUserId(client, req);
+        if (!userId) {
+            res.status(400);
+            throw new Error('User is not linked in Postgres');
+        }
 
-    if (user) {
-        const alreadyAdded = user.watchlist.find(s => s.symbol === symbol);
+        const entry = normalizeWatchlistEntry(req.body.symbol, req.body.name);
+
+        await client.query('BEGIN');
+        transactionStarted = true;
+
+        const userResult = await client.query(
+            `SELECT watchlist
+             FROM users
+             WHERE clerk_user_id = $1
+             FOR UPDATE`,
+            [userId]
+        );
+
+        if (userResult.rowCount === 0) {
+            await client.query('ROLLBACK');
+            res.status(404);
+            throw new Error('User not found');
+        }
+
+        const watchlist = Array.isArray(userResult.rows[0].watchlist) ? userResult.rows[0].watchlist : [];
+
+        const alreadyAdded = watchlist.some(
+            (item) => String(item?.symbol || '').toUpperCase() === entry.symbol
+        );
 
         if (alreadyAdded) {
+            await client.query('ROLLBACK');
             res.status(400);
             throw new Error('Stock already in watchlist');
         }
 
-        user.watchlist.push({ symbol, name });
-        await user.save();
-        
-        res.status(201).json(user.watchlist);
-    } else {
-        res.status(404);
-        throw new Error('User not found');
+        watchlist.push(entry);
+
+        const updatedResult = await client.query(
+            `UPDATE users
+             SET watchlist = $2::jsonb,
+                 updated_at = NOW()
+             WHERE clerk_user_id = $1
+             RETURNING watchlist`,
+            [userId, JSON.stringify(watchlist)]
+        );
+
+        await client.query('COMMIT');
+
+        res.status(201).json(updatedResult.rows[0].watchlist || []);
+    } catch (error) {
+        if (transactionStarted) {
+            await client.query('ROLLBACK');
+        }
+        throw error;
+    } finally {
+        client.release();
     }
 });
 
 // @desc    Remove stock from watchlist
 // @route   DELETE /api/users/watchlist/:symbol
 const removeFromWatchlist = asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user._id);
+    const client = await pool.connect();
+    let transactionStarted = false;
+    try {
+        const userId = await ensurePostgresUserId(client, req);
+        if (!userId) {
+            res.status(400);
+            throw new Error('User is not linked in Postgres');
+        }
 
-    if (user) {
-        user.watchlist = user.watchlist.filter(
-            (item) => item.symbol !== req.params.symbol
+        const normalizedSymbol = (req.params.symbol || '').trim().toUpperCase();
+
+        await client.query('BEGIN');
+        transactionStarted = true;
+
+        const userResult = await client.query(
+            `SELECT watchlist
+             FROM users
+             WHERE clerk_user_id = $1
+             FOR UPDATE`,
+            [userId]
         );
-        
-        await user.save();
+
+        if (userResult.rowCount === 0) {
+            await client.query('ROLLBACK');
+            res.status(404);
+            throw new Error('User not found');
+        }
+
+        const watchlist = Array.isArray(userResult.rows[0].watchlist) ? userResult.rows[0].watchlist : [];
+        const updatedWatchlist = watchlist.filter(
+            (item) => String(item?.symbol || '').toUpperCase() !== normalizedSymbol
+        );
+
+        await client.query(
+            `UPDATE users
+             SET watchlist = $2::jsonb,
+                 updated_at = NOW()
+             WHERE clerk_user_id = $1`,
+            [userId, JSON.stringify(updatedWatchlist)]
+        );
+
+        await client.query('COMMIT');
+
         res.json({ message: 'Stock removed' });
-    } else {
-        res.status(404);
-        throw new Error('User not found');
+    } catch (error) {
+        if (transactionStarted) {
+            await client.query('ROLLBACK');
+        }
+        throw error;
+    } finally {
+        client.release();
     }
 });
 
+// @desc    Get Clerk user data from Postgres
+// @route   GET /api/users/clerk-profile
+const getClerkProfile = asyncHandler(async (req, res) => {
+    const clerkUserId = getAuth(req).userId;
+
+    if (!clerkUserId) {
+        res.status(401);
+        throw new Error('Not authorized with Clerk');
+    }
+
+    const result = await pool.query(
+        `SELECT clerk_user_id, email, name, wallet_balance, is_pro, is_deleted
+         FROM users
+         WHERE clerk_user_id = $1
+         LIMIT 1`,
+        [clerkUserId]
+    );
+
+    if (result.rowCount === 0) {
+        res.status(404);
+        throw new Error('Clerk user not found in Postgres. Ensure webhook sync is configured.');
+    }
+
+    const row = result.rows[0];
+
+    res.json({
+        clerkUserId: row.clerk_user_id,
+        email: row.email,
+        name: row.name,
+        walletBalance: Number(row.wallet_balance),
+        isPro: row.is_pro,
+        isDeleted: row.is_deleted,
+    });
+});
+
 module.exports = {
-    registerUser,
-    authUser,
     getUserProfile,
     addStockToWatchlist,
     removeFromWatchlist,
+    getClerkProfile,
 };
 
 /*

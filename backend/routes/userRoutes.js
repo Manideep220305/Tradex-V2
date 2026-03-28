@@ -1,20 +1,20 @@
 const express = require('express');
 const router = express.Router();
 const {
-    registerUser,
-    authUser,
     getUserProfile,
     addStockToWatchlist,
-    removeFromWatchlist
+    removeFromWatchlist,
+    getClerkProfile
 } = require('../controllers/userController');
-const { protect } = require('../middleware/authMiddleware');
+const { requireAuth } = require('@clerk/express');
+const { validateBody } = require('../middleware/validateRequest');
+const { watchlistSchema } = require('../validation/schemas');
 
-router.post('/register', registerUser);
-router.post('/login', authUser);
-router.get('/profile', protect, getUserProfile);
+router.get('/profile', requireAuth(), getUserProfile);
+router.get('/clerk-profile', requireAuth(), getClerkProfile);
 
 // Watchlist Routes
-router.post('/watchlist', protect, addStockToWatchlist);
-router.delete('/watchlist/:symbol', protect, removeFromWatchlist);
+router.post('/watchlist', requireAuth(), validateBody(watchlistSchema), addStockToWatchlist);
+router.delete('/watchlist/:symbol', requireAuth(), removeFromWatchlist);
 
 module.exports = router;

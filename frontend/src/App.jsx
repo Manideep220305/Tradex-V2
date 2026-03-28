@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from '@clerk/clerk-react';
 import { Toaster } from 'react-hot-toast';
 
 // Pages
@@ -25,6 +26,20 @@ const AppLayout = ({ children }) => {
       </div>
     </div>
   );
+};
+
+const ProtectedRoute = ({ children }) => {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (!isLoaded) {
+    return null;
+  }
+
+  if (!isSignedIn) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
 };
 
 // (Deleted the unused Placeholder component to fix the error)
@@ -61,16 +76,18 @@ function App() {
       <Routes>
         {/* PUBLIC ROUTES */}
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/login/*" element={<LoginPage />} />
+        <Route path="/register/*" element={<RegisterPage />} />
 
         {/* MAIN DASHBOARD ROUTES */}
         <Route 
           path="/dashboard" 
           element={
-            <AppLayout>
-                <TradePage /> 
-            </AppLayout>
+            <ProtectedRoute>
+              <AppLayout>
+                  <TradePage /> 
+              </AppLayout>
+            </ProtectedRoute>
           } 
         />
         
@@ -78,27 +95,32 @@ function App() {
         <Route 
           path="/portfolio" 
           element={
-            <AppLayout>
-              <PortfolioPage /> 
-            </AppLayout>
+            <ProtectedRoute>
+              <AppLayout>
+                <PortfolioPage /> 
+              </AppLayout>
+            </ProtectedRoute>
           } 
         />
         
         {/* TRANSACTIONS ROUTE */}
         <Route path="/transactions" 
           element={
-            <AppLayout>
-              <TransactionsPage/>
-            </AppLayout>
+            <ProtectedRoute>
+              <AppLayout>
+                <TransactionsPage/>
+              </AppLayout>
+            </ProtectedRoute>
           } 
         />
         
         {/* AI & PRO ROUTES */}
-        <Route path="/ai" element={<AppLayout><ChatPage /></AppLayout>} />
-        <Route path="/pro" element={<AppLayout><ProPage /></AppLayout>} />
+        <Route path="/ai" element={<ProtectedRoute><AppLayout><ChatPage /></AppLayout></ProtectedRoute>} />
+        <Route path="/pro" element={<ProtectedRoute><AppLayout><ProPage /></AppLayout></ProtectedRoute>} />
 
-        {/* Catch-all */}
-        <Route path="/trade" element={<AppLayout><TradePage /></AppLayout>} />
+        {/* Legacy alias */}
+        <Route path="/trade" element={<ProtectedRoute><AppLayout><TradePage /></AppLayout></ProtectedRoute>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
 
       </Routes>
     </Router>

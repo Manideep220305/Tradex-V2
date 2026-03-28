@@ -1,11 +1,23 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useAuth } from '@clerk/clerk-react';
 
-const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol, userInfo }) => {
+const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
-  const API_KEY = import.meta.env.VITE_FINNHUB_API_KEY;
+  const API_BASE = import.meta.env.VITE_API_URL || 'https://tradex-ts78.onrender.com';
+  const { getToken } = useAuth();
+
+  const getAuthConfig = async () => {
+    const token = await getToken();
+
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    return { headers: { Authorization: `Bearer ${token}` } };
+  };
 
   // 1. Live Search Logic
   useEffect(() => {
@@ -18,7 +30,8 @@ const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol,
 
       setIsSearching(true);
       try {
-        const res = await axios.get(`https://finnhub.io/api/v1/search?q=${searchQuery}&token=${API_KEY}`);
+        const config = await getAuthConfig();
+        const res = await axios.get(`${API_BASE}/api/stocks/search?q=${encodeURIComponent(searchQuery)}`, config);
         
         if (res.data && res.data.result) {
             const stocks = res.data.result.filter(item => !item.symbol.includes('.'));
@@ -46,16 +59,16 @@ const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol,
     }
 
     try {
-        const config = { headers: { Authorization: `Bearer ${userInfo.token}` } };
+      const config = await getAuthConfig();
 
         // Save to Database
-        await axios.post('https://tradex-ts78.onrender.com/api/users/watchlist', {
+        await axios.post(`${API_BASE}/api/users/watchlist`, {
             symbol: result.symbol,
-            name: result.description
+            name: result.description || result.symbol
         }, config);
 
         // Fetch Price from Backend
-        const res = await axios.get(`https://tradex-ts78.onrender.com/api/stocks/${result.symbol}`, config);
+        const res = await axios.get(`${API_BASE}/api/stocks/${result.symbol}`, config);
 
         const newStock = { 
             symbol: result.symbol, 
@@ -71,7 +84,7 @@ const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol,
 
     } catch (err) { 
         console.error("Add Error:", err);
-        alert("Failed to add stock."); 
+      alert(err.response?.data?.message || "Failed to add stock."); 
     }
   };
 
@@ -79,15 +92,15 @@ const Watchlist = ({ watchlist, setWatchlist, selectedSymbol, setSelectedSymbol,
   const handleRemoveStock = async (e, symbolToRemove) => {
     e.stopPropagation(); 
     try {
-        const config = { headers: { Authorization: `Bearer ${userInfo.token}` } };
+      const config = await getAuthConfig();
         
         // Call the new Delete Route
-        await axios.delete(`https://tradex-ts78.onrender.com/api/users/watchlist/${symbolToRemove}`, config);
+        await axios.delete(`${API_BASE}/api/users/watchlist/${symbolToRemove}`, config);
         
         setWatchlist(prev => prev.filter(stock => stock.symbol !== symbolToRemove));
     } catch (err) {
         console.error("Remove Error:", err);
-        alert("Failed to remove stock.");
+      alert(err.response?.data?.message || "Failed to remove stock.");
     }
   };
 

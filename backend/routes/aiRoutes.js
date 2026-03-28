@@ -1,9 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { chatWithAI } = require('../controllers/aiController');
-const { protect } = require('../middleware/authMiddleware'); // <--- IMPORT THIS
+const { requireAuth } = require('@clerk/express');
 
-// ✅ Add 'protect' here so req.user works in the controller
-router.post('/chat', protect, chatWithAI);
+router.post('/chat', requireAuth(), chatWithAI);
 
 module.exports = router;

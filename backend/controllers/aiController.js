@@ -1,5 +1,6 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
-const User = require('../models/user'); 
+const { getAuth } = require('@clerk/express');
+const { pool } = require('../config/postgres');
 
 // ✅ SECURE: Uses .env key
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
@@ -8,21 +9,23 @@ const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" });
 
 const chatWithAI = async (req, res) => {
   const { message, portfolioContext } = req.body;
-  const userId = req.user ? req.user._id : null; 
+  const userId = getAuth(req).userId;
 
   try {
-    let walletInfo = "Unknown";
-    
-    // 1. Fetch User Balance
+    let walletInfo = '$0.00';
+
     if (userId) {
-        try {
-            const user = await User.findById(userId);
-            if (user) {
-                walletInfo = `$${user.walletBalance.toFixed(2)}`;
-            }
-        } catch (dbError) {
-            console.error("Database Error:", dbError.message);
-        }
+      const userResult = await pool.query(
+        `SELECT wallet_balance
+         FROM users
+         WHERE clerk_user_id = $1
+         LIMIT 1`,
+        [userId]
+      );
+
+      if (userResult.rowCount > 0) {
+        walletInfo = `$${Number(userResult.rows[0].wallet_balance).toFixed(2)}`;
+      }
     }
 
     const contextData = portfolioContext || [];
@@ -57,7 +60,7 @@ const chatWithAI = async (req, res) => {
     res.json({ reply: text });
 
   } catch (error) {
-    console.error("❌ AI ERROR:", error); 
+    console.error("AI ERROR:", error.message);
     res.status(500).json({ reply: "I'm having trouble connecting. Please try again." });
   }
 };

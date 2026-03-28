@@ -1,72 +1,87 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
+import { useAuth } from '@clerk/clerk-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
-const StockChart = ({ currentPrice, timeframe, setTimeframe }) => {
+const StockChart = ({ selectedSymbol, currentPrice, timeframe, setTimeframe, apiBase }) => {
   const [chartData, setChartData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [noData, setNoData] = useState(false);
+  const { getToken } = useAuth();
+
+  const getAuthConfig = async () => {
+    const token = await getToken();
+
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    return { headers: { Authorization: `Bearer ${token}` } };
+  };
 
   useEffect(() => {
-    if (!currentPrice) return;
+    if (!currentPrice || !selectedSymbol) return;
 
-    const generateChart = () => {
-      let points = 0;
-      let intervalType = "Day"; 
+    const fetchCandles = async () => {
+      setIsLoading(true);
+      setNoData(false);
 
-      switch (timeframe) {
-        case '1D': points = 48; intervalType = 'Minute'; break;
-        case '1W': points = 7; intervalType = 'Day'; break;
-        case '1M': points = 30; intervalType = 'Day'; break;
-        case 'YTD': points = 180; intervalType = 'Day'; break;
-        case 'ALL': points = 60; intervalType = 'Month'; break; // 5 Years
-        default: points = 48; intervalType = 'Minute';
-      }
+      try {
+        const config = await getAuthConfig();
+        const res = await axios.get(
+          `${apiBase}/api/stocks/${selectedSymbol}/candle?timeframe=${timeframe}`,
+          config
+        );
 
-      const data = [];
-      let simulatedPrice = currentPrice;
-      const volatility = currentPrice * 0.02;
+        const times = Array.isArray(res.data?.t) ? res.data.t : [];
+        const close = Array.isArray(res.data?.c) ? res.data.c : [];
 
-      // Loop backwards from Past -> Present
-      for (let i = points; i >= 0; i--) {
-        const change = (Math.random() - 0.5) * volatility; 
-        simulatedPrice -= change; 
-        
-        const date = new Date();
-        let timeLabel = "";
-
-        if (intervalType === 'Minute') {
-             date.setMinutes(date.getMinutes() - (i * 30));
-             timeLabel = date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-        } else if (intervalType === 'Month') {
-             date.setMonth(date.getMonth() - i);
-             // FIX 1: Show FULL YEAR so "Jan 21" becomes "Jan 2021"
-             timeLabel = date.toLocaleDateString([], {month:'short', year:'numeric'});
-        } else {
-             date.setDate(date.getDate() - i);
-             timeLabel = date.toLocaleDateString([], {month:'short', day:'numeric'});
+        if (times.length === 0 || close.length === 0 || times.length !== close.length || res.data?.s === 'no_data') {
+          setNoData(true);
+          setChartData([]);
+          return;
         }
 
-        // FIX 2: Use 'push' instead of 'unshift'.
-        // 'push' adds to the end, keeping Oldest on Left, Newest on Right.
-        data.push({ time: timeLabel, price: simulatedPrice });
+        const data = times.map((ts, idx) => {
+          const date = new Date(ts * 1000);
+          const label = timeframe === '1D'
+            ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+          return {
+            time: label,
+            price: Number(close[idx]),
+          };
+        });
+
+        setChartData(data);
+      } catch (error) {
+        setNoData(true);
+        setChartData([]);
+      } finally {
+        setIsLoading(false);
       }
-      
-      // Snap the last point to the exact current price
-      if (data.length > 0) data[data.length - 1].price = currentPrice;
-      setChartData(data);
     };
-    generateChart();
-  }, [currentPrice, timeframe]);
+
+    fetchCandles();
+  }, [selectedSymbol, currentPrice, timeframe, apiBase]);
 
   return (
     <div className="glass-panel chart-panel">
       <div className="chart-header">
         <h4 className="panel-title">Price Performance</h4>
         <div className="timeframe-selector">
-          {['1D', '1W', '1M', 'YTD', 'ALL'].map((tf) => (
+          {['1D', '1W', '1M', 'YTD'].map((tf) => (
              <button key={tf} className={timeframe === tf ? 'tf-btn active' : 'tf-btn'} onClick={() => setTimeframe(tf)}>{tf}</button>
           ))}
         </div>
       </div>
       <div style={{ width: '100%', height: '350px' }}> 
+        {isLoading ? (
+          <div style={{ color: '#888', textAlign: 'center', paddingTop: '140px' }}>Loading chart...</div>
+        ) : noData ? (
+          <div style={{ color: '#888', textAlign: 'center', paddingTop: '140px' }}>No data available</div>
+        ) : (
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData}>
             <defs>
@@ -81,6 +96,7 @@ const StockChart = ({ currentPrice, timeframe, setTimeframe }) => {
             <Area type="monotone" dataKey="price" stroke="#00E676" strokeWidth={3} fillOpacity={1} fill="url(#colorPrice)" />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </div>
     </div>
   );

@@ -1,17 +1,29 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useAuth } from '@clerk/clerk-react';
 import './Transactions.css'; 
 
 const TransactionsPage = () => {
+  const API_BASE = import.meta.env.VITE_API_URL || 'https://tradex-ts78.onrender.com';
+  const { getToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const userInfo = JSON.parse(localStorage.getItem('userInfo'));
+
+  const getAuthConfig = async () => {
+    const token = await getToken();
+
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    return { headers: { Authorization: `Bearer ${token}` } };
+  };
 
   useEffect(() => {
     const fetchHistory = async () => {
       try {
-        const config = { headers: { Authorization: `Bearer ${userInfo.token}` } };
-        const { data } = await axios.get('https://tradex-ts78.onrender.com/api/trade/history', config);
+        const config = await getAuthConfig();
+        const { data } = await axios.get(`${API_BASE}/api/trade/history`, config);
         setOrders(data);
         setLoading(false);
       } catch (error) {
@@ -20,7 +32,7 @@ const TransactionsPage = () => {
       }
     };
 
-    if (userInfo) fetchHistory();
+    fetchHistory();
   }, []);
 
   // Helper to format date nicely (e.g., "Oct 24, 2025")

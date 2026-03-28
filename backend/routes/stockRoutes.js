@@ -1,8 +1,29 @@
 const express = require('express');
 const router = express.Router();
-const { getStockPrice } = require('../controllers/stockController');
-const { protect } = require('../middleware/authMiddleware');
+const {
+	getStockPrice,
+	getStockQuote,
+	getStockCandle,
+	getStockProfile,
+	getStockNews,
+	getStockMetrics,
+	searchStocks,
+	getMarketMovers,
+	getEarningsCalendar,
+} = require('../controllers/stockController');
+const { requireAuth } = require('@clerk/express');
 
-// Public or Protected? Protected is safer for rate limits.
-router.get('/:symbol', protect, getStockPrice);
+router.get('/search', requireAuth(), searchStocks);
+router.get('/movers', requireAuth(), getMarketMovers);
+router.get('/earnings', requireAuth(), getEarningsCalendar);
+
+router.get('/:symbol/quote', requireAuth(), getStockQuote);
+router.get('/:symbol/candle', requireAuth(), getStockCandle);
+router.get('/:symbol/profile', requireAuth(), getStockProfile);
+router.get('/:symbol/news', requireAuth(), getStockNews);
+router.get('/:symbol/metrics', requireAuth(), getStockMetrics);
+
+// Legacy quote route kept for compatibility.
+router.get('/:symbol', requireAuth(), getStockPrice);
+
 module.exports = router;

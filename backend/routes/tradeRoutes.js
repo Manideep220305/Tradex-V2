@@ -1,15 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const { buyStock, sellStock, getPortfolio, resetAccount , getTransactions } = require('../controllers/tradeController');
-const { protect } = require('../middleware/authMiddleware');
+const { requireAuth } = require('@clerk/express');
+const { validateBody } = require('../middleware/validateRequest');
+const { buySellSchema } = require('../validation/schemas');
 
-router.post('/buy', protect, buyStock);
-router.post('/sell', protect, sellStock);
-router.get('/portfolio', protect, getPortfolio);
+router.post('/buy', requireAuth(), validateBody(buySellSchema), buyStock);
+router.post('/sell', requireAuth(), validateBody(buySellSchema), sellStock);
+router.get('/portfolio', requireAuth(), getPortfolio);
 
 // NEW: Reset Route
-router.delete('/reset', protect, resetAccount);
+router.delete('/reset', requireAuth(), resetAccount);
 
-router.get('/history',protect,getTransactions);
+router.get('/history', requireAuth(), getTransactions);
 
 module.exports = router;

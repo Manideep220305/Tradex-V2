@@ -1,65 +1,89 @@
-import { useState } from 'react';
-import axios from 'axios';
-import { useNavigate, Link } from 'react-router-dom';
+import { SignUp, useAuth } from '@clerk/clerk-react';
+import { Link, Navigate } from 'react-router-dom';
 import './Auth.css';
 
 const RegisterPage = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: ''
-  });
+  const { isLoaded, isSignedIn } = useAuth();
 
-  const navigate = useNavigate();
-
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.post('https://tradex-ts78.onrender.com/api/users/register', formData);
-      alert('Registration Successful! Please Login.');
-      navigate('/login'); 
-    } catch (error) {
-      console.error(error);
-      alert(error.response?.data?.message || 'Registration failed');
-    }
-  };
+  if (isLoaded && isSignedIn) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <div className="auth-wrapper">
       <div className="auth-container">
-        <h2>Create Account</h2>
-        <form onSubmit={handleSubmit}>
-          <input 
-            type="text" 
-            name="name" 
-            placeholder="Full Name..." 
-            onChange={handleChange} 
-            required 
-          />
-          <input 
-            type="email" 
-            name="email" 
-            placeholder="Email Address..." 
-            onChange={handleChange} 
-            required 
-          />
-          <input 
-            type="password" 
-            name="password" 
-            placeholder="Password..." 
-            onChange={handleChange} 
-            required 
-          />
-          <button type="submit">Sign Up</button>
-        </form>
+        <div className="auth-hero">
+          <div>
+            <div className="auth-kicker">TradeX access</div>
+            <h2>Create your account.</h2>
+            <p className="auth-copy">
+              Start with a wallet, build a watchlist, and place simulated trades in a clean market dashboard.
+            </p>
+          </div>
 
-        <p className="auth-footer">
-          Already have an account? <Link to="/login" style={{ color: '#00E676', textDecoration: 'none', fontWeight: 'bold' }}>Log In</Link>
-        </p>
+          <div className="auth-stats">
+            <div className="auth-stat">
+              <span className="auth-stat-label">Start balance</span>
+              <strong>$50,000</strong>
+            </div>
+            <div className="auth-stat">
+              <span className="auth-stat-label">Setup</span>
+              <strong>Clerk + Postgres</strong>
+            </div>
+            <div className="auth-stat">
+              <span className="auth-stat-label">Charts</span>
+              <strong>Real history</strong>
+            </div>
+          </div>
+
+          <div className="auth-points">
+            <div className="auth-point">One-click Clerk signup with email or SSO.</div>
+            <div className="auth-point">Your data stays linked to Postgres from day one.</div>
+            <div className="auth-point">Trade history, watchlist, and portfolio all stay synced.</div>
+          </div>
+
+          <div className="auth-note">
+            You’ll land directly in the dashboard after signup, ready to trade.
+          </div>
+        </div>
+
+        <div className="auth-form-panel">
+          <SignUp
+            routing="path"
+            path="/register"
+            signInUrl="/login"
+            fallbackRedirectUrl="/dashboard"
+            appearance={{
+              variables: {
+                colorPrimary: '#00E676',
+                colorBackground: 'transparent',
+                colorInputBackground: 'rgba(255,255,255,0.03)',
+                colorInputText: '#ffffff',
+                colorText: '#ffffff',
+                colorTextSecondary: '#a6adbb',
+              },
+              elements: {
+                card: 'shadow-none bg-transparent border-0 p-0 w-full',
+                rootBox: 'w-full',
+                headerTitle: 'hidden',
+                headerSubtitle: 'hidden',
+                footerAction: 'hidden',
+                socialButtonsBlockButton: 'border border-white/10 bg-white/5 hover:bg-white/10 text-white',
+                formButtonPrimary: 'bg-[#00E676] text-black hover:bg-[#22f08a]',
+                formFieldInput: 'bg-[#0a0a0a] border border-white/10 text-white',
+                identityPreviewText: 'text-white',
+                dividerLine: 'bg-white/10',
+              },
+            }}
+          />
+
+          <p className="auth-footer">
+            Already have an account?{' '}
+            <Link to="/login" style={{ color: '#00E676', textDecoration: 'none', fontWeight: 'bold' }}>
+              Log In
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { useClerk } from '@clerk/clerk-react';
 import { 
   LayoutDashboard, 
   PieChart, 
@@ -15,13 +16,12 @@ import './Sidebar.css';
 const Sidebar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
-  const navigate = useNavigate();
+  const { signOut } = useClerk();
 
   const toggleSidebar = () => setIsOpen(!isOpen);
 
-  const handleLogout = () => {
-    localStorage.removeItem('userInfo');
-    navigate('/');
+  const handleLogout = async () => {
+    await signOut({ redirectUrl: '/' });
   };
 
   const isActive = (path) => location.pathname.startsWith(path);
