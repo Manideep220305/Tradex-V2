@@ -15,7 +15,7 @@ const getUserProfile = asyncHandler(async (req, res) => {
         }
 
         const result = await client.query(
-            `SELECT clerk_user_id, email, name, wallet_balance, is_pro, watchlist
+            `SELECT clerk_user_id, email, name, wallet_balance, watchlist
              FROM users
              WHERE clerk_user_id = $1
              LIMIT 1`,
@@ -34,7 +34,6 @@ const getUserProfile = asyncHandler(async (req, res) => {
             email: row.email,
             walletBalance: Number(row.wallet_balance),
             watchlist: Array.isArray(row.watchlist) ? row.watchlist : [],
-            isPro: row.is_pro,
         });
     } finally {
         client.release();
@@ -188,7 +187,7 @@ const getClerkProfile = asyncHandler(async (req, res) => {
     }
 
     const result = await pool.query(
-        `SELECT clerk_user_id, email, name, wallet_balance, is_pro, is_deleted
+        `SELECT clerk_user_id, email, name, wallet_balance, is_deleted
          FROM users
          WHERE clerk_user_id = $1
          LIMIT 1`,
@@ -207,7 +206,6 @@ const getClerkProfile = asyncHandler(async (req, res) => {
         email: row.email,
         name: row.name,
         walletBalance: Number(row.wallet_balance),
-        isPro: row.is_pro,
         isDeleted: row.is_deleted,
     });
 });

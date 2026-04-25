@@ -1,40 +1,89 @@
-/* GLOBAL VARIABLES */
+/* ─────────────────────────────────────────────────
+   TRADEX — GLOBAL DESIGN SYSTEM
+   Blue-dark terminal palette · Applied sitewide
+   ───────────────────────────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+/* ── GLOBAL TOKENS ─────────────────────────────── */
 :root {
-  --primary: #00E676; 
-  --bg-dark: #050505;
-  --bg-card: #161616;
-  --text-main: #ffffff;
-  --text-muted: #a1a1aa; 
-  --danger: #FF5252;
+  /* Backgrounds */
+  --bg-base:      #080b10;
+  --bg-panel:     #0d1117;
+  --bg-surface:   #111822;
+  --bg-hover:     #16202e;
+  --bg-dark:      #080b10;  /* legacy alias */
+  --bg-card:      #111822;  /* legacy alias */
+
+  /* Borders */
+  --border-subtle: rgba(255, 255, 255, 0.055);
+  --border-normal: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  /* Accents */
+  --primary:    #00e676;
+  --danger:     #ff4d6d;
+  --accent-blue: #3b82f6;
+
+  /* Text */
+  --text-main:    #f0f4f8;
+  --text-muted:   #7a8694;
+  --text-faint:   #4a5568;
+
+  /* Typography */
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
 }
 
-/* RESET */
-* {
+/* ── RESET ─────────────────────────────────────── */
+*, *::before, *::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-body {
-  background-color: var(--bg-dark);
+/* ── BODY ──────────────────────────────────────── */
+html, body {
+  background-color: var(--bg-base);
   color: var(--text-main);
   overflow-x: hidden;
   min-height: 100vh;
 }
 
-/* APP SHELL LAYOUT (Wraps Sidebar + Page) */
+/* Sitewide subtle grid texture */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.014) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.014) 1px, transparent 1px);
+  background-size: 44px 44px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── APP SHELL ─────────────────────────────────── */
 .app-container {
   display: flex;
   height: 100vh;
   width: 100vw;
-  background-color: var(--bg-dark);
+  background-color: var(--bg-base);
   overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
 .main-content {
   flex: 1;
   height: 100vh;
-  overflow-y: auto; /* Scrollable page content */
+  overflow-y: auto;
   position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+}
+
+.main-content::-webkit-scrollbar { width: 5px; }
+.main-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
 }

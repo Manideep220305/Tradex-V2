@@ -10,7 +10,7 @@ import TradePage from './pages/TradePage';
 import PortfolioPage from './pages/PortfolioPage';
 import TransactionsPage from './pages/TransactionsPage';
 import ChatPage from './pages/ChatPage';
-import ProPage from './pages/proPage';
+import NewsPage from './pages/NewsPage';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -42,7 +42,15 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-// (Deleted the unused Placeholder component to fix the error)
+const SmartFallbackRoute = () => {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (!isLoaded) {
+    return null;
+  }
+
+  return <Navigate to={isSignedIn ? '/dashboard' : '/'} replace />;
+};
 
 function App() {
   return (
@@ -113,14 +121,26 @@ function App() {
             </ProtectedRoute>
           } 
         />
+
+        {/* NEWS ROUTE */}
+        <Route
+          path="/news/*"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <NewsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/dashboard/news" element={<Navigate to="/news" replace />} />
         
-        {/* AI & PRO ROUTES */}
+        {/* AI ROUTES */}
         <Route path="/ai" element={<ProtectedRoute><AppLayout><ChatPage /></AppLayout></ProtectedRoute>} />
-        <Route path="/pro" element={<ProtectedRoute><AppLayout><ProPage /></AppLayout></ProtectedRoute>} />
 
         {/* Legacy alias */}
         <Route path="/trade" element={<ProtectedRoute><AppLayout><TradePage /></AppLayout></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<SmartFallbackRoute />} />
 
       </Routes>
     </Router>

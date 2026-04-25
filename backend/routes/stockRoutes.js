@@ -6,6 +6,8 @@ const {
 	getStockCandle,
 	getStockProfile,
 	getStockNews,
+	getMarketNews,
+	getNewsDigest,
 	getStockMetrics,
 	searchStocks,
 	getMarketMovers,
@@ -16,6 +18,8 @@ const { requireAuth } = require('@clerk/express');
 router.get('/search', requireAuth(), searchStocks);
 router.get('/movers', requireAuth(), getMarketMovers);
 router.get('/earnings', requireAuth(), getEarningsCalendar);
+router.get('/news/latest', requireAuth(), getMarketNews);
+router.get('/news/digest', requireAuth(), getNewsDigest);
 
 router.get('/:symbol/quote', requireAuth(), getStockQuote);
 router.get('/:symbol/candle', requireAuth(), getStockCandle);

@@ -2,8 +2,8 @@ const https = require('https');
 require('dotenv').config();
 
 const API_KEY = process.env.GEMINI_API_KEY;
-// We will try the most basic, standard model endpoint
-const MODEL = "gemini-1.5-flash"; 
+// Keep this in sync with the backend controller model.
+const MODEL = "gemini-flash-latest";
 
 console.log("🔑 Testing Key:", API_KEY ? "Loaded from .env" : "MISSING");
 

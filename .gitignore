@@ -20,3 +20,7 @@ dist
 # Misc
 .DS_Store
 *.log
+
+# Exclude documentation files for code-only deployment repository
+*.md
+docs/

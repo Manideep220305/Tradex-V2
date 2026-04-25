@@ -4,7 +4,7 @@ import { useAuth } from '@clerk/clerk-react';
 import './Transactions.css'; 
 
 const TransactionsPage = () => {
-  const API_BASE = import.meta.env.VITE_API_URL || 'https://tradex-ts78.onrender.com';
+  const API_BASE = import.meta.env.VITE_API_URL;
   const { getToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
